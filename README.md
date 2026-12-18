@@ -1,5 +1,7 @@
 # Nikon WMU Transfer
 
+[English version](README.en.md)
+
 Aplikacja desktopowa na Windows do pobierania zdjęć (JPG, NEF) i filmów (MOV) z aparatów
 **Nikon przez Wi-Fi**, które korzystają z protokołu **PTP/IP** — tego samego, co oficjalna
 aplikacja **Wireless Mobile Utility (WMU)**. Implementacja PTP/IP jest własna (bez libgphoto2).
