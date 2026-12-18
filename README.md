@@ -1,8 +1,12 @@
-# Nikon D5300 Downloader
+# Nikon WMU Transfer
 
-Aplikacja desktopowa na Windows do pobierania zdjęć (JPG, NEF) i filmów (MOV) z aparatu
-**Nikon D5300 przez Wi-Fi**. Wykorzystuje własną implementację protokołu **PTP/IP** (bez libgphoto2).
+Aplikacja desktopowa na Windows do pobierania zdjęć (JPG, NEF) i filmów (MOV) z aparatów
+**Nikon przez Wi-Fi**, które korzystają z protokołu **PTP/IP** — tego samego, co oficjalna
+aplikacja **Wireless Mobile Utility (WMU)**. Implementacja PTP/IP jest własna (bez libgphoto2).
 Aplikacja **wyłącznie czyta** dane z aparatu — niczego nie usuwa ani nie zmienia na karcie pamięci.
+
+Przetestowana na **Nikon D5300**. Inne modele z listy WMU powinny działać analogicznie
+(patrz [Kompatybilność](#kompatybilność-aparatów)).
 
 ## Funkcje
 
@@ -27,6 +31,42 @@ Aplikacja **wyłącznie czyta** dane z aparatu — niczego nie usuwa ani nie zmi
   adresu 192.168.1.1 z routerem.
 - Log do pliku z rotacją, tryb debug (nagłówki pakietów PTP/IP w hex), przycisk „Kopiuj log”.
 
+## Kompatybilność aparatów
+
+Aplikacja łączy się przez **PTP/IP** tak jak **Wireless Mobile Utility**:
+włączasz Wi-Fi w aparacie, łączysz PC z hotspotem (`Nikon_…`), potem pobierasz pliki.
+Modele wyłącznie pod **SnapBridge** (bez WMU) **nie są obsługiwane**.
+
+### Przetestowane
+
+- Nikon **D5300** (wbudowane Wi-Fi)
+
+### Powinny działać (ten sam stos Wi-Fi / WMU)
+
+**DSLR z wbudowanym Wi-Fi:** D5500, D7200, D750
+
+**DSLR + adapter WU-1a:** D3200, D3300, D5200, D7100, Df
+
+**DSLR + adapter WU-1b:** D600, D610
+
+### Możliwe (WMU, inne linie — nie testowane)
+
+- **Nikon 1:** J3, J4, J5, S1, S2, V2, V3, AW1
+- Wybrane **COOLPIX** z listy WMU (m.in. A, P330 / P520 / P530 / P600 / P610 / P7800 / P900,
+  serie S / AW / L z oficjalnej listy WMU)
+
+Filtry w UI są pod JPG / NEF / MOV (oraz NRW). Inne rozszerzenia mogą pojawić się jako „INNE”,
+ale nadal da się je pobrać.
+
+### Nieobsługiwane
+
+Aparaty tylko pod SnapBridge, m.in. D3400, D3500, D5600, D7500, D500, D780, D850,
+seria **Z** oraz nowsze modele bez WMU.
+
+Listy oparte na dokumentacji Nikona (WMU vs SnapBridge). Handshake PTP/IP został
+dopieszczony pod D5300 — na innym modelu mogą zdarzyć się drobne różnice.
+Jeśli Twój model działa lub nie — zgłoś issue.
+
 ## Wymagania
 
 - Windows 10 lub 11
@@ -49,16 +89,17 @@ py -3.12 -m venv .venv
 ## Budowanie pliku .exe
 
 Uruchom **`build.bat`**. Skrypt zainstaluje PyInstaller i zbuduje pojedynczy plik
-`dist\NikonD5300Downloader.exe`, który można uruchamiać bez instalowania Pythona.
+`dist\NikonWMUTransfer.exe`, który można uruchamiać bez instalowania Pythona.
 
 ## Jak połączyć aparat
 
-1. W aparacie: **MENU → Menu ustawień → Wi-Fi → Połączenie sieciowe → Włącz**.
-   Aparat utworzy sieć Wi-Fi o nazwie `Nikon_WU2_…`.
+1. W aparacie: **MENU → Menu ustawień → Wi-Fi → Połączenie sieciowe → Włącz**
+   (lub włóż / włącz adapter **WU-1a** / **WU-1b**, jeśli aparat go wymaga).
+   Aparat utworzy sieć Wi-Fi o nazwie w stylu `Nikon_WU2_…` / `Nikon_…`.
 2. W Windows połącz się z tą siecią (hasło, jeśli ustawione, znajdziesz w **MENU → Wi-Fi → Ustawienia sieci**).
    Komunikat „Brak internetu” jest normalny.
 3. Jeśli komputer jest jednocześnie podłączony kablem do routera o adresie 192.168.1.1, odłącz kabel
-   lub wyłącz tę kartę sieciową — aparat również używa adresu **192.168.1.1**.
+   lub wyłącz tę kartę sieciową — wiele aparatów z tej ery używa adresu **192.168.1.1**.
 4. Wydłuż czas autowyłączania w aparacie i używaj naładowanego akumulatora. Nie łącz w tym czasie
    telefonu z aplikacją Wireless Mobile Utility.
 5. Kliknij **Połącz** (Ctrl+K) albo poczekaj — przy włączonym automatycznym łączeniu aplikacja sama
@@ -88,7 +129,7 @@ Uruchom **`build.bat`**. Skrypt zainstaluje PyInstaller i zbuduje pojedynczy pli
 
 - **„Połączenie odrzucone”** pod adresem 192.168.1.1 — prawie zawsze oznacza, że odpowiada router,
   a nie aparat. Odłącz kabel Ethernet / drugą kartę Wi-Fi i połącz się z siecią aparatu.
-- **„Aparat nie odpowiada”** — sprawdź, czy komputer jest połączony z siecią `Nikon_WU2_…`
+- **„Aparat nie odpowiada”** — sprawdź, czy komputer jest połączony z siecią `Nikon_…`
   i czy aparat nie przeszedł w stan uśpienia.
 - **„Aparat odrzucił połączenie”** — aparat jest połączony z innym urządzeniem albo nie zakończył
   poprzedniej sesji. Wyłącz i włącz Wi-Fi w aparacie.
@@ -99,7 +140,7 @@ Uruchom **`build.bat`**. Skrypt zainstaluje PyInstaller i zbuduje pojedynczy pli
 
 ## Gdzie aplikacja zapisuje dane
 
-Katalog `%LOCALAPPDATA%\NikonD5300Downloader`:
+Katalog `%LOCALAPPDATA%\NikonWMUTransfer`:
 
 - `settings.json` — ustawienia (w tym losowy GUID komputera, generowany raz),
 - `history.sqlite3` — historia pobrań,
@@ -137,3 +178,4 @@ GUI komunikuje się z wątkiem wyłącznie sygnałami Qt, więc nigdy nie zamarz
 
 Implementacja PTP/IP została napisana od podstaw na podstawie publicznej specyfikacji protokołu
 (PTP — ISO 15740, PTP/IP — CIPA DC-005). Projekt nie zawiera kodu z airnef ani libgphoto2.
+Nie jest powiązany z Nikon Corporation.

@@ -21,26 +21,26 @@ from .widgets import StepCard
 STEPS = [
     (
         "Włącz Wi-Fi w aparacie",
-        "W aparacie wybierz <b>MENU → Menu ustawień (ikona klucza) → Wi-Fi → Połączenie sieciowe → Włącz</b>. "
-        "Na ekranie aparatu pojawi się ikona Wi-Fi, a nazwa sieci (SSID) ma postać <b>Nikon_WU2_…</b>.",
+        "W aparacie wybierz <b>MENU → Menu ustawień → Wi-Fi → Połączenie sieciowe → Włącz</b> "
+        "(albo włóż / włącz adapter <b>WU-1a</b> / <b>WU-1b</b>, jeśli model go wymaga). "
+        "Nazwa sieci (SSID) ma zwykle postać <b>Nikon_…</b> / <b>Nikon_WU2_…</b>.",
     ),
     (
         "Połącz komputer z siecią aparatu",
-        "Kliknij ikonę Wi-Fi na pasku zadań Windows i wybierz sieć <b>Nikon_WU2_…</b>. "
+        "Kliknij ikonę Wi-Fi na pasku zadań Windows i wybierz sieć <b>Nikon_…</b>. "
         "Jeśli ustawiono hasło, znajdziesz je w <b>MENU → Wi-Fi → Ustawienia sieci</b>. "
         "Komunikat „Brak internetu” jest normalny — aparat nie udostępnia internetu.",
     ),
     (
         "Odłącz inne sieci o adresie 192.168.1.x",
-        "Aparat zawsze używa adresu <b>192.168.1.1</b>, tak samo jak wiele domowych routerów. "
+        "Wiele aparatów z ery WMU używa adresu <b>192.168.1.1</b>, tak samo jak domowe routery. "
         "Jeśli komputer jest jednocześnie podłączony kablem do routera, odłącz kabel lub wyłącz tę kartę "
         "sieciową na czas pobierania.",
     ),
     (
         "Przygotuj aparat do dłuższej pracy",
-        "Użyj naładowanego akumulatora i wydłuż czas autowyłączania (<b>Menu ustawień osobistych → "
-        "c2 Opóźnienie autowyłączania</b>) — po uśpieniu aparat wyłącza Wi-Fi. Nie łącz w tym czasie "
-        "telefonu z aplikacją Wireless Mobile Utility.",
+        "Użyj naładowanego akumulatora i wydłuż czas autowyłączania — po uśpieniu aparat wyłącza Wi-Fi. "
+        "Nie łącz w tym czasie telefonu z aplikacją Wireless Mobile Utility.",
     ),
     (
         "Połącz",
@@ -78,7 +78,7 @@ class WelcomePage(QWidget):
         row.addWidget(column_widget, 6)
         row.addStretch(1)
 
-        title = QLabel("Połącz aparat Nikon D5300")
+        title = QLabel("Połącz aparat Nikon (WMU)")
         title.setObjectName("h1")
         subtitle = QLabel(
             "Aplikacja pobiera zdjęcia i filmy bezpośrednio przez Wi-Fi aparatu. Niczego nie usuwa "

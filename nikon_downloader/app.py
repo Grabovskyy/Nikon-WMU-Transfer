@@ -28,7 +28,7 @@ def _set_windows_app_id() -> None:
     try:
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NikonDownloader.D5300Downloader.1")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NikonWMUTransfer.App.1")
     except (AttributeError, OSError):
         pass
 

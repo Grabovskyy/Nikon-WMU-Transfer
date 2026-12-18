@@ -26,7 +26,7 @@ if errorlevel 1 (
     --clean ^
     --onefile ^
     --windowed ^
-    --name NikonD5300Downloader ^
+    --name NikonWMUTransfer ^
     --exclude-module PySide6.QtWebEngineCore ^
     --exclude-module PySide6.QtWebEngineWidgets ^
     --exclude-module PySide6.Qt3DCore ^
@@ -40,6 +40,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo Gotowe: dist\NikonD5300Downloader.exe
+echo Gotowe: dist\NikonWMUTransfer.exe
 pause
 endlocal

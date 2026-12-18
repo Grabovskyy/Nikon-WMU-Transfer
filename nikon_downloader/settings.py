@@ -21,7 +21,7 @@ THEMES = ("dark", "light", "system")
 class AppSettings:
     camera_host: str = DEFAULT_HOST
     camera_port: int = DEFAULT_PORT
-    client_name: str = "Nikon D5300 Downloader"
+    client_name: str = "Nikon WMU Transfer"
     client_guid: str = ""
     auto_connect: bool = True
     download_dir: str = field(default_factory=lambda: str(default_download_dir()))
@@ -56,7 +56,7 @@ class AppSettings:
         self.camera_host = (self.camera_host or DEFAULT_HOST).strip() or DEFAULT_HOST
         if not 1 <= self.camera_port <= 65535:
             self.camera_port = DEFAULT_PORT
-        self.client_name = (self.client_name or "").strip()[:60] or "Nikon D5300 Downloader"
+        self.client_name = (self.client_name or "").strip()[:60] or "Nikon WMU Transfer"
         self.live_interval = max(2, min(300, self.live_interval))
         self.thumb_size = max(110, min(320, self.thumb_size))
         if self.theme not in THEMES:

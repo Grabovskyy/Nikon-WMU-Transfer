@@ -7,10 +7,10 @@ import hashlib
 import os
 from pathlib import Path
 
-APP_NAME = "NikonD5300Downloader"
-APP_DISPLAY_NAME = "Nikon D5300 Downloader"
+APP_NAME = "NikonWMUTransfer"
+APP_DISPLAY_NAME = "Nikon WMU Transfer"
 APP_VERSION = "1.0.1"
-ORGANIZATION = "NikonDownloader"
+ORGANIZATION = "NikonWMUTransfer"
 
 
 @functools.lru_cache(maxsize=1)
@@ -45,7 +45,7 @@ def settings_path() -> Path:
 
 
 def default_download_dir() -> Path:
-    return Path.home() / "Pictures" / "Nikon D5300"
+    return Path.home() / "Pictures" / "Nikon WMU Transfer"
 
 
 def thumb_cache_path(key: str) -> Path:
