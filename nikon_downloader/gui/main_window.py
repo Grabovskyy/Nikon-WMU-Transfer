@@ -357,6 +357,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self._save_state()
+        self._worker.abort_connecting()
         self.requestShutdown.emit()
         if not self._thread.wait(8000):
             log.warning("Wątek roboczy nie zakończył się w wyznaczonym czasie")

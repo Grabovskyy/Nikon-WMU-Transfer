@@ -110,6 +110,7 @@ class CameraWorker(QObject):
         self._cfg = dict(config)
         self._db = db
         self._camera: PtpIpCamera | None = None
+        self._connecting: PtpIpCamera | None = None
         self._device: DeviceInfo | None = None
         self._serial = ""
         self._state = ConnState.DISCONNECTED
@@ -276,6 +277,13 @@ class CameraWorker(QObject):
         if not self._paused:
             self._schedule()
 
+    def abort_connecting(self) -> None:
+        """Wywoływane bezpośrednio z wątku GUI: przerywa trwającą próbę połączenia."""
+        self._shutting_down = True
+        camera = self._connecting
+        if camera is not None:
+            camera.abort()
+
     @Slot()
     def shutdown(self) -> None:
         log.info("Zamykanie wątku roboczego")
@@ -309,6 +317,7 @@ class CameraWorker(QObject):
         except ValueError:
             guid = uuid.uuid4().bytes
         camera = PtpIpCamera(host, port, guid=guid, client_name=str(self._cfg.get("client_name", "")))
+        self._connecting = camera
         try:
             camera.connect()
             try:
@@ -317,12 +326,19 @@ class CameraWorker(QObject):
                 log.warning("Nie można odczytać DeviceInfo: %s", exc)
                 device = DeviceInfo(model=camera.camera_name)
         except PtpIpError as exc:
+            self._connecting = None
             camera.close(close_session=False)
+            if self._shutting_down:
+                return
             self._attempts += 1
             title, message = describe_connection_error(exc, host, port)
             log.warning("Próba połączenia nr %d nieudana: %s", self._attempts, exc)
             self.connectionError.emit(title, message)
             self._schedule_reconnect()
+            return
+        self._connecting = None
+        if self._shutting_down:
+            camera.close(close_session=True)
             return
 
         self._camera = camera

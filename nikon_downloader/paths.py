@@ -9,7 +9,7 @@ from pathlib import Path
 
 APP_NAME = "NikonD5300Downloader"
 APP_DISPLAY_NAME = "Nikon D5300 Downloader"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 ORGANIZATION = "NikonDownloader"
 
 

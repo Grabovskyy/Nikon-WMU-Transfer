@@ -178,12 +178,12 @@ class FilterBar(QFrame):
         self.chip_mov = _chip("MOV", "Pokaż filmy MOV")
         for chip in (self.chip_jpg, self.chip_nef, self.chip_mov):
             chip.setChecked(True)
-            chip.toggled.connect(self.changed.emit)
+            chip.toggled.connect(self._emit_changed)
             layout.addWidget(chip)
 
         layout.addSpacing(10)
         self.chip_only_new = _chip("Tylko niepobrane", "Ukryj pliki, które zostały już pobrane")
-        self.chip_only_new.toggled.connect(self.changed.emit)
+        self.chip_only_new.toggled.connect(self._emit_changed)
         layout.addWidget(self.chip_only_new)
 
         layout.addSpacing(10)
@@ -198,7 +198,7 @@ class FilterBar(QFrame):
             edit.setCalendarPopup(True)
             edit.setDisplayFormat("dd.MM.yyyy")
             edit.setEnabled(False)
-            edit.dateChanged.connect(self.changed.emit)
+            edit.dateChanged.connect(self._emit_changed)
         layout.addWidget(self.date_from)
         dash = QLabel("–")
         dash.setObjectName("muted")
@@ -210,7 +210,7 @@ class FilterBar(QFrame):
         self.sort_combo.addItem("Najnowsze najpierw", True)
         self.sort_combo.addItem("Najstarsze najpierw", False)
         self.sort_combo.setToolTip("Sortowanie po dacie wykonania")
-        self.sort_combo.currentIndexChanged.connect(self.changed.emit)
+        self.sort_combo.currentIndexChanged.connect(self._emit_changed)
         layout.addWidget(self.sort_combo)
 
         layout.addStretch(1)
@@ -225,6 +225,9 @@ class FilterBar(QFrame):
         self.size_slider.setToolTip("Rozmiar miniatur (Ctrl + kółko myszy, Ctrl + / Ctrl -)")
         self.size_slider.valueChanged.connect(self.thumbSizeChanged.emit)
         layout.addWidget(self.size_slider)
+
+    def _emit_changed(self, *_args) -> None:
+        self.changed.emit()
 
     def _on_date_toggled(self, enabled: bool) -> None:
         self.date_from.setEnabled(enabled)

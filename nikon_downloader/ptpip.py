@@ -174,6 +174,7 @@ class PtpIpCamera:
         client_name: str,
         connect_timeout: float = 5.0,
         io_timeout: float = 20.0,
+        handshake_timeout: float = 10.0,
     ) -> None:
         if len(guid) != 16:
             raise ValueError("GUID musi mieć dokładnie 16 bajtów")
@@ -183,11 +184,13 @@ class PtpIpCamera:
         self._client_name = client_name or "PTP/IP"
         self._connect_timeout = connect_timeout
         self._io_timeout = io_timeout
+        self._handshake_timeout = handshake_timeout
         self._cmd: socket.socket | None = None
         self._evt: socket.socket | None = None
-        self._tid = 0
+        self._tid = 1
         self._session_open = False
         self._pending_events: list[PtpEvent] = []
+        self.device_info: DeviceInfo | None = None
         self.connection_number = 0
         self.camera_name = ""
         self.camera_guid = b""
@@ -210,7 +213,7 @@ class PtpIpCamera:
                 + struct.pack("<I", PROTOCOL_VERSION)
             )
             self._send(self._cmd, "cmd", PacketType.INIT_COMMAND_REQUEST, payload)
-            ptype, body = self._recv(self._cmd, "cmd")
+            ptype, body = self._next_packet(self._cmd, "cmd", self._handshake_timeout, "InitCommandAck")
             if ptype == PacketType.INIT_FAIL:
                 reason = struct.unpack_from("<I", body, 0)[0] if len(body) >= 4 else 0
                 raise PtpIpInitFailed(reason, "komend")
@@ -229,45 +232,87 @@ class PtpIpCamera:
                 self.camera_guid.hex(),
             )
 
-            self._evt = self._open_socket("evt")
+            self._evt = self._open_event_socket()
             self._send(
                 self._evt, "evt", PacketType.INIT_EVENT_REQUEST, struct.pack("<I", self.connection_number)
             )
-            ptype, body = self._recv(self._evt, "evt")
+            ptype, body = self._next_packet(self._evt, "evt", self._handshake_timeout, "InitEventAck")
             if ptype == PacketType.INIT_FAIL:
                 reason = struct.unpack_from("<I", body, 0)[0] if len(body) >= 4 else 0
                 raise PtpIpInitFailed(reason, "zdarzeń")
             if ptype != PacketType.INIT_EVENT_ACK:
                 raise PtpIpProtocolError(f"Oczekiwano InitEventAck, otrzymano {packet_name(ptype)}")
+            log.info("InitEventAck: kanał zdarzeń gotowy")
 
+            # Nikon (np. D5300) nie odpowiada na OpenSession, dopóki nie dostanie ProbeRequest
+            # na kanale zdarzeń i GetDeviceInfo przed sesją — tak robi Wireless Mobile Utility.
+            self._probe_event_channel()
+            self._tid = 1
+            resp = self.transaction(OpCode.GET_DEVICE_INFO, timeout=self._handshake_timeout)
+            if resp.code == ResponseCode.OK:
+                try:
+                    self.device_info = parse_device_info(resp.data)
+                except PtpParseError as exc:
+                    log.warning("Nie można odczytać DeviceInfo przed sesją: %s", exc)
+            else:
+                log.info("GetDeviceInfo przed sesją zakończone kodem %s", response_name(resp.code))
             self._open_session()
         except BaseException:
             self.close(close_session=False)
             raise
         log.info("Sesja PTP otwarta")
 
+    def _probe_event_channel(self) -> None:
+        assert self._evt is not None
+        self._send(self._evt, "evt", PacketType.PROBE_REQUEST, b"")
+        try:
+            ptype, body = self._next_packet(self._evt, "evt", 3.0, "ProbeResponse")
+        except PtpIpTimeout:
+            log.warning("Brak ProbeResponse na kanale zdarzeń — czekam 1 s i kontynuuję")
+            time.sleep(1.0)
+            return
+        if ptype == PacketType.PROBE_RESPONSE:
+            log.info("ProbeResponse: kanał zdarzeń aktywny")
+        elif ptype == PacketType.EVENT:
+            try:
+                self._pending_events.append(parse_event(body))
+            except PtpParseError as exc:
+                log.warning("Nieprawidłowe zdarzenie: %s", exc)
+        else:
+            log.warning("Nieoczekiwany pakiet %s zamiast ProbeResponse", packet_name(ptype))
+
     def _open_session(self) -> None:
-        delay = 0.2
-        for _attempt in range(15):
-            self._tid = 0
-            resp = self.transaction(OpCode.OPEN_SESSION, (SESSION_ID,))
-            if resp.code == ResponseCode.DEVICE_BUSY:
+        session_ids = [self.connection_number] if self.connection_number else []
+        if SESSION_ID not in session_ids:
+            session_ids.append(SESSION_ID)
+        resp: PtpResponse | None = None
+        for session_id in session_ids:
+            delay = 0.2
+            for _attempt in range(15):
+                resp = self.transaction(OpCode.OPEN_SESSION, (session_id,), timeout=self._handshake_timeout)
+                if resp.code != ResponseCode.DEVICE_BUSY:
+                    break
                 time.sleep(delay)
                 delay = min(delay * 1.5, 1.5)
-                continue
+            if resp.code == ResponseCode.OK:
+                log.info("OpenSession: sesja 0x%08X", session_id)
+                self._session_open = True
+                return
             if resp.code == ResponseCode.SESSION_ALREADY_OPEN:
                 log.warning("Aparat zgłasza, że sesja jest już otwarta — kontynuuję")
-            elif resp.code != ResponseCode.OK:
-                raise PtpResponseError(resp.code, OpCode.OPEN_SESSION)
-            self._session_open = True
-            return
-        raise PtpResponseError(ResponseCode.DEVICE_BUSY, OpCode.OPEN_SESSION)
+                self._session_open = True
+                return
+            if resp.code == ResponseCode.DEVICE_BUSY:
+                break
+            log.info("OpenSession z ID 0x%08X odrzucone: %s", session_id, response_name(resp.code))
+        assert resp is not None
+        raise PtpResponseError(resp.code, OpCode.OPEN_SESSION)
 
     def close(self, close_session: bool = True) -> None:
         if close_session and self._session_open and self._cmd is not None:
             try:
                 self._cmd.settimeout(2.0)
-                self.transaction(OpCode.CLOSE_SESSION)
+                self.transaction(OpCode.CLOSE_SESSION, timeout=2.0)
                 log.info("Sesja PTP zamknięta")
             except PtpIpError as exc:
                 log.debug("CloseSession nie powiodło się: %s", exc)
@@ -288,6 +333,16 @@ class PtpIpCamera:
         self._cmd = None
         self._evt = None
 
+    def abort(self) -> None:
+        """Przerywa blokujące operacje na gniazdach. Można wywołać z innego wątku."""
+        for sock in (self._cmd, self._evt):
+            if sock is None:
+                continue
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
     # ------------------------------------------------------------------ transakcje
 
     def transaction(self, opcode: int, params: tuple[int, ...] | list[int] = (), timeout: float | None = None) -> PtpResponse:
@@ -304,6 +359,7 @@ class PtpIpCamera:
         if params:
             payload += struct.pack(f"<{len(params)}I", *params)
 
+        wait = timeout if timeout is not None else self._io_timeout
         previous_timeout = sock.gettimeout()
         if timeout is not None:
             sock.settimeout(timeout)
@@ -312,7 +368,7 @@ class PtpIpCamera:
             data: bytearray | None = None
             expected: int | None = None
             while True:
-                ptype, body = self._recv(sock, "cmd")
+                ptype, body = self._next_packet(sock, "cmd", wait, f"odpowiedzi na {opcode_name(opcode)}")
                 if ptype == PacketType.START_DATA:
                     if len(body) < 12:
                         raise PtpIpProtocolError("Pakiet StartData jest za krótki")
@@ -344,8 +400,6 @@ class PtpIpCamera:
                         )
                     self.last_activity = time.monotonic()
                     return PtpResponse(code=code, params=tuple(rparams), data=bytes(data) if data else b"")
-                elif ptype == PacketType.PROBE_REQUEST:
-                    self._send(sock, "cmd", PacketType.PROBE_RESPONSE, b"")
                 elif ptype == PacketType.EVENT:
                     try:
                         self._pending_events.append(parse_event(body))
@@ -435,8 +489,6 @@ class PtpIpCamera:
 
     def poll_events(self) -> list[PtpEvent]:
         """Nieblokująco odbiera zdarzenia i odpowiada na ProbeRequest (poza transakcją)."""
-        events = self._pending_events
-        self._pending_events = []
         sockets = [s for s in (self._cmd, self._evt) if s is not None]
         if not sockets:
             raise PtpIpConnectionError("Brak połączenia z aparatem")
@@ -450,22 +502,70 @@ class PtpIpCamera:
             if not readable:
                 break
             for sock in readable:
-                channel = "evt" if sock is self._evt else "cmd"
-                ptype, body = self._recv(sock, channel)
-                if ptype == PacketType.PROBE_REQUEST:
-                    self._send(sock, channel, PacketType.PROBE_RESPONSE, b"")
-                elif ptype == PacketType.EVENT:
-                    try:
-                        events.append(parse_event(body))
-                    except PtpParseError as exc:
-                        log.warning("Nieprawidłowe zdarzenie: %s", exc)
-                elif ptype == PacketType.PROBE_RESPONSE:
-                    pass
-                else:
-                    log.warning("Nieoczekiwany pakiet %s na kanale %s", packet_name(ptype), channel)
+                self._service_channel(sock)
+        events = self._pending_events
+        self._pending_events = []
         return events
 
+    def _service_channel(self, sock: socket.socket) -> None:
+        """Odbiera jeden pakiet spoza bieżącej operacji: odpowiada na ProbeRequest, kolejkuje zdarzenia."""
+        channel = "evt" if sock is self._evt else "cmd"
+        ptype, body = self._recv(sock, channel)
+        if ptype == PacketType.PROBE_REQUEST:
+            self._send(sock, channel, PacketType.PROBE_RESPONSE, b"")
+        elif ptype == PacketType.EVENT:
+            try:
+                self._pending_events.append(parse_event(body))
+            except PtpParseError as exc:
+                log.warning("Nieprawidłowe zdarzenie: %s", exc)
+        elif ptype == PacketType.PROBE_RESPONSE:
+            pass
+        else:
+            log.warning("Nieoczekiwany pakiet %s na kanale %s", packet_name(ptype), channel)
+
     # ------------------------------------------------------------------ niskopoziomowe
+
+    def _next_packet(self, sock: socket.socket, channel: str, timeout: float, what: str) -> tuple[int, bytearray]:
+        """Czeka na pakiet z gniazda `sock`, obsługując w tym czasie drugi kanał.
+
+        Aparat może w dowolnej chwili wysłać ProbeRequest lub zdarzenie na drugim kanale
+        i wstrzymać pracę do czasu odpowiedzi — dlatego nie wolno blokować się na jednym gnieździe.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            watched = [s for s in (self._cmd, self._evt) if s is not None]
+            if sock not in watched:
+                raise PtpIpConnectionError("Brak połączenia z aparatem")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise PtpIpTimeout(f"Aparat nie odpowiada — brak {what} w ciągu {timeout:.0f} s (kanał {channel})")
+            try:
+                readable, _, errored = select.select(watched, [], watched, min(remaining, 0.5))
+            except (OSError, ValueError) as exc:
+                raise PtpIpConnectionError(f"Błąd gniazda: {exc}") from exc
+            if errored:
+                raise PtpIpConnectionError("Błąd gniazda połączenia z aparatem")
+            for other in readable:
+                if other is not sock:
+                    self._service_channel(other)
+            if sock not in readable:
+                continue
+            ptype, body = self._recv(sock, channel)
+            if ptype == PacketType.PROBE_REQUEST:
+                self._send(sock, channel, PacketType.PROBE_RESPONSE, b"")
+                continue
+            return ptype, body
+
+    def _open_event_socket(self) -> socket.socket:
+        for attempt in range(3):
+            try:
+                return self._open_socket("evt")
+            except PtpIpConnectionError as exc:
+                if attempt == 2 or not isinstance(exc.__cause__, ConnectionRefusedError):
+                    raise
+                log.info("Kanał zdarzeń jeszcze niedostępny — ponawiam")
+                time.sleep(0.5)
+        raise AssertionError("unreachable")
 
     def _open_socket(self, channel: str) -> socket.socket:
         try:
